@@ -1,0 +1,769 @@
+/**
+ * @name JAS-39 Gripen Girly Air Force
+ * @description Girly Air Force / JAS 39C. , glass canopy and a rolling chase camera above summer clouds.
+ * based on Painite by Toxin.Zero
+ * @tags anime
+ * @version 1.0.0
+ * @mode dark
+ * @param speed number 1 0..2 Flight speed (0 freezes the scene)
+ * @param brightness number 1 0.3..1 Sky and aircraft brightness
+ * @param wingspan number 1 0.5..1.25 Aircraft size
+ * @param flame number 1 0..1.5 Airframe glow
+ * @param placement number 0.618 0.15..0.82 Horizontal position (0.17 for calls)
+ * @param angle number 44 5..175 View angle (150 for underside)
+ * @param aerobatics number 1 0..1 Automatic roll (0 holds the viewing angle)
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+    --app-frame-border: #00000000;
+    --bg-tertiary: rgb(3 13 32 / 19%);
+    --bg-secondary: rgb(6 16 35 / 18%);
+    --bg-primary: rgb(4 10 26 / 13%);
+    --bg-elevated: rgb(12 30 57 / 98%);
+    --modal-background: rgb(7 22 43 / 99%);
+    --accent-color: #ff527a;
+    --text-normal: #ffffff;
+    --text-muted: #c2c1dc;
+    --ui-border-color: rgb(198 186 255 / 20%);
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #15172f;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+    --background-accent: var(--accent-color);
+    --background-modifier-hover: rgb(191 177 255 / 13%);
+    --background-modifier-active: rgb(255 68 110 / 18%);
+    --background-modifier-selected: rgb(255 68 110 / 26%);
+    --background-modifier-accent: var(--ui-border-color);
+    --header-primary: #fff6fc;
+    --header-secondary: #d7cee9;
+    --text-link: #8fe6ff;
+    --channels-default: #e9f4ff;
+    --channel-icon: #b3dbff;
+    --interactive-normal: #e2daef;
+    --interactive-hover: #ffffff;
+    --interactive-active: #ffafd1;
+    --interactive-muted: #807ca3;
+    --button-filled-brand-background: #c32150;
+    --button-filled-brand-background-hover: #df2859;
+    --button-filled-brand-background-active: #951337;
+    --button-filled-brand-text: #ffffff;
+    --control-primary-background-default: #c32150;
+    --control-primary-background-hover: #df2859;
+    --control-primary-background-active: #951337;
+    --control-primary-text-default: #ffffff;
+    --channeltextarea-background: rgb(9 27 52 / 91%);
+    --input-background: rgb(9 27 52 / 94%);
+    --scrollbar-thin-thumb: #5188bc;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #5188bc;
+    --scrollbar-auto-track: #11132c;
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #c32150;
+    --brand-experiment-600: #951337;
+}
+/* The user panel is see-through, so the lists end above it instead of going under. */
+#rail-nav {
+    padding-bottom: 28px;
+    overflow: hidden;
+}
+
+#sidebar-nav {
+    padding-bottom: 16px;
+    overflow: hidden;
+}
+
+/* Discord's frame line, redrawn to end there too: its top and corner, then the divider. */
+#app-body::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 71px;
+    right: 0;
+    height: 24px;
+    border-color: rgb(158 208 255 / 16%);
+    border-top-width: 1dpx;
+    border-left-width: 1dpx;
+    border-radius: 12px 0 0 0;
+}
+
+#rail-nav::after {
+    content: "";
+    position: absolute;
+    top: 24px;
+    right: 0;
+    bottom: 28px;
+    width: 1dpx;
+    background: rgb(158 208 255 / 16%);
+}
+
+
+@shader background {
+    fn hash21(st: vec2f) -> f32 {
+        var p = fract(st.xyx * vec3f(0.1031, 0.1030, 0.0973));
+        p += vec3f(dot(p, p.yzx + vec3f(33.33)));
+        return fract((p.x + p.y) * p.z);
+    }
+    fn noise2(p: vec2f) -> f32 {
+        let u = fract(p);
+        let a = floor(p);
+        let f = u*u*(3.0-2.0*u);
+        return mix(mix(hash21(a),hash21(a+vec2f(1,0)),f.x),
+                   mix(hash21(a+vec2f(0,1)),hash21(a+vec2f(1,1)),f.x),f.y);
+    }
+    fn billow(q: vec2f) -> f32 {
+        var v = q;
+        var h = 0.0;
+        var amplitude = 0.52;
+        for(var i=0; i<5; i++) {
+            h += noise2(v)*amplitude;
+            v = mat2x2f(1.72,1.13,-1.13,1.72)*v+vec2f(8.31);
+            amplitude *= 0.49;
+        }
+        return h;
+    }
+    // Shape the sunlit tops and the blue shadows of a cumulus cloud separately.
+    fn puff(p:vec2f,x:f32,y:f32,w:f32,h:f32) -> f32 {
+        return (length((p-vec2f(x,y))/vec2f(w,h))-1.0)*min(w,h);
+    }
+    fn cloud(p:vec2f) -> f32 {
+        var d = min(puff(p,276,139,123,70),puff(p,218,140,84,53));
+        d = min(d,puff(p,290,94,53,73));
+        d = min(d,puff(p,330,135,72,75));
+        d = min(d,puff(p,371,130,93,44));
+        d = min(d,puff(p,405,106,31,42));
+        d = min(d,puff(p,330,205,88,45));
+        d = min(d,puff(p,131,190,45,23));
+        d = min(d,puff(p,230,84,23,20));
+        d = min(d,puff(p,467,230,42,21));
+        d = min(d,puff(p,58,351,111,78));
+        d = min(d,puff(p,-8,305,49,75));
+        d = min(d,puff(p,254,362,50,30));
+        return d;
+    }
+    fn summerSky(pixel:vec2f,t:f32) -> vec3f {
+        let wind = vec2f(15.0,6.3)*t;
+        let p = pixel-wind;
+        let low = billow(p*vec2f(0.005,0.011));
+        let wisp = billow((pixel-0.52*wind)*vec2f(0.0075,0.026));
+        var sky = mix(vec3f(0.218,0.528,0.876),vec3f(0.57,0.80,0.99),
+                       clamp(0.26+0.28*sin(p.y*0.019+p.x*0.008+1.0)+0.9*(low-0.5),0.0,1.0));
+        sky += vec3f(0.26,0.17,0.092)*smoothstep(0.47,0.84,wisp+low*0.24-0.12);
+        let n = billow(p*0.043+vec2f(14.1,2.7));
+        let fine = noise2(p*0.31);
+        let q = p+vec2f((low-0.50)*58.0,(n-0.5)*38.0);
+        let tiles = q-vec2f(770.0,545.0)*floor((q+vec2f(176,72))/vec2f(770,545));
+        let a = cloud(tiles);
+        let b = puff(tiles,524.0,104.0,18.0,9.0);
+        let dist = min(a,b)+34.0*(n-0.51)+3.2*(fine-0.5);
+        let loc = tiles;
+        let cap = min(puff(loc,307,46,28,26),puff(loc,409,85,66,35));
+        let sun = 1.0-smoothstep(-6.0,14.0,cap+22.0*(n-0.47));
+        let base = smoothstep(269.0,303.0,loc.y);
+        let edge = 1.0-smoothstep(-4.0,35.0,-dist);
+        let light = clamp(sun+base+edge*0.36+smoothstep(169.0,244.0,loc.y)*0.48
+                    +0.69*(wisp-0.50)+0.58*(n-0.49),0.0,1.0);
+        var paint = mix(vec3f(0.55,0.78,0.97),vec3f(1.0,1.025,1.045),light);
+        let rim = 1.0-smoothstep(-4.0,21.0,dist);
+        sky = mix(sky,vec3f(0.72,0.88,1.0),0.27*rim);
+        return mix(sky,paint,1.0-smoothstep(-4.0,5.5,dist));
+    }
+
+
+    // Camera and local aircraft geometry. Longitudinal positions are in metres,
+    // starting at the radome. Both wings share the same local cross section.
+    const PI = 3.14159265;
+    struct Ray {o:vec3f, d:vec3f}
+    struct Hit {t:f32, id:i32, n:vec3f}
+    fn sat(v:f32) -> f32 {return clamp(v,0.0,1.0);}
+    fn sq(v:f32) -> f32 {return v*v;}
+    fn unit(v:vec3f) -> vec3f {return v*inverseSqrt(0.0000001+dot(v,v));}
+    fn blendShape(a:f32,b:f32,k:f32) -> f32 {
+        let h = max(k-abs(a-b),0.0);
+        return min(a,b)-h*h*(0.25/k);
+    }
+    fn nearPart(a:vec2f,d:f32,id:f32) -> vec2f {
+        return select(a,vec2f(d,id),d<a.x);
+    }
+    fn softBox(p:vec2f,b:vec2f,r:f32) -> f32 {
+        let u = abs(p)-b+vec2f(r);
+        return length(max(u,vec2f(0.0)))+min(max(u.x,u.y),0.0)-r;
+    }
+    fn hull(p:vec3f) -> vec2f {
+        let x = p.x;
+        let y = abs(p.y);
+        let z = p.z;
+        // Smooth ogive into oval nose, wider centre-section and circular tail.
+        let a = sat(x*0.435);
+        let mid = smoothstep(3.25,6.98,x);
+        let tail = smoothstep(10.18,13.27,x);
+        let rr = 0.026+0.48*a*(1.97-0.97*a)+0.213*mid-0.174*tail;
+        let cz = -0.455+0.235*a+0.22*mid;
+        let roundBody = length(vec2f(y,(z-cz)*(0.96+0.045*mid)))-rr;
+        var skin = max(roundBody,max(-x,x-13.13));
+        // Shallow dorsal fairing behind the one-piece canopy.
+        let dome = sat((x-3.84)*0.91);
+        let spineTop = 0.839-0.027*max(0.0,x-4.0)-0.11*tail;
+        let spine = length(vec2f(y*1.14,z-spineTop+0.354))-(0.323*dome+0.028);
+        skin = blendShape(skin,max(spine,max(4.01-x,x-12.0)),0.118);
+        // Air ducts. The splitter stands proud of the fuselage at each mouth.
+        let aft = smoothstep(5.35,11.92,x);
+        let bulge = smoothstep(4.0,7.0,x);
+        let dz = z+0.158-0.098*bulge;
+        let lip = x-3.95+0.24*dz-0.21*abs(y-0.74);
+        let duct = softBox(vec2f(y-0.712+0.34*aft,dz),
+            vec2f(0.278+0.035*bulge-0.115*aft,0.452+0.116*bulge-0.23*aft),0.136+0.025*bulge);
+        let mouth = max(duct,-lip);
+        let cavity = min(-duct-0.072,lip-0.30);
+        skin = blendShape(skin,max(max(mouth,cavity),x-12.29),0.048+0.14*bulge);
+        var obj = vec2f(skin,1.0);
+        if(lip<0.34 && duct < -0.058 && y>0.52){obj.y=2.0;}
+        // Raised canopy with curved windscreen and recessed frame.
+        let ledge = softBox(vec2f(y,z-0.085),vec2f(0.444-0.074*sq((x-3.65)/1.38),0.158),0.083);
+        skin = blendShape(skin,max(ledge,abs(x-3.671)-1.342),0.046);
+        obj.x = skin;
+        let u = (x-3.596)/1.478;
+        let glass = (length(vec3f(u,y/0.422,(z-0.161-0.184*u)/0.675))-1.0)*0.422;
+        obj = nearPart(obj,max(glass,0.206+0.049*u-z),3.0);
+        // Nozzle ring, petal shroud and recessed exhaust.
+        let r = length(p.yz);
+        let taper = sat((x-13.37)*1.56);
+        let shroud = r-0.492+0.126*taper;
+        let nozzle = max(max(shroud,13.06-x),max(x-14.02,min(-shroud-0.052,x-13.39)));
+        obj = nearPart(obj,nozzle,4.0);
+        // Tip of the radome and the pitot boom.
+        let boom = max(abs(x+0.394)-0.426,length(vec2f(y,z+0.455-0.082*x))-0.016);
+        obj = nearPart(obj,boom,5.0);
+        // Twin speed-brake fairings.
+        let pod = length(vec3f((x-12.45)*0.20,y-0.455,z+0.105))-0.135;
+        obj = nearPart(obj,pod,1.0);
+        return obj;
+    }
+    fn surface(p:vec3f) -> vec3f {
+        let h = vec2f(0.003,0.0);
+        return unit(vec3f(hull(p+h.xyy).x-hull(p-h.xyy).x,
+                          hull(p+h.yxy).x-hull(p-h.yxy).x,
+                          hull(p+h.yyx).x-hull(p-h.yyx).x));
+    }
+    // Ray intervals for thin airfoils. This keeps trailing edges and rails
+    // solid even at grazing incidence without marching the whole wingspan.
+    fn cut(seg:vec2f,ray:Ray,n:vec3f,k:f32) -> vec2f {
+        let a = dot(n,ray.d);
+        let b = k-dot(n,ray.o);
+        let t = b/select(min(a,-0.00001),max(a,0.00001),a>0.0);
+        return select(vec2f(max(seg.x,t),seg.y),vec2f(seg.x,min(seg.y,t)),a>0.0);
+    }
+    fn slab(seg:vec2f,ray:Ray,n:vec3f,lo:f32,hi:f32) -> vec2f {
+        return cut(cut(seg,ray,n,hi),ray,-n,-lo);
+    }
+    fn fastHit(old:Hit,seg:vec2f,id:i32,n:vec3f) -> Hit {
+        if(seg.x<seg.y && seg.x<old.t){return Hit(seg.x,id,n);}
+        return old;
+    }
+    fn fins(ray:Ray,h0:Hit) -> Hit {
+        let init = vec2f(0.0,h0.t);
+        var s = slab(init,ray,vec3f(0,0,1),0.42,2.67);
+        s = cut(s,ray,vec3f(-1,0,1.132),-9.33);
+        s = cut(s,ray,vec3f(1,0,0.076),13.146);
+        s = cut(s,ray,vec3f(0,1,0.044),0.154);
+        s = cut(s,ray,vec3f(0,-1,0.044),0.154);
+        let h = fastHit(h0,s,12,vec3f(0,1,0.044));
+        let c = vec2f(0.0,h.t);
+        var m = slab(c,ray,vec3f(0,0,1),1.995,2.201);
+        m = slab(m,ray,vec3f(0,1,0),-0.097,0.097);
+        m = slab(m,ray,vec3f(1,0,0),11.174,13.0);
+        m = cut(m,ray,vec3f(-1,0,3.7),-3.338);
+        m = cut(m,ray,vec3f(-1,0,-3.7),-18.87);
+        m = cut(m,ray,vec3f(-1,3.7,0),-11.13);
+        m = cut(m,ray,vec3f(-1,-3.7,0),-11.13);
+        return fastHit(h,m,13,vec3f(0,1,0));
+    }
+    fn foil(ray:Ray,ySign:f32,old:Hit) -> Hit {
+        let r = Ray(ray.o*vec3f(1,ySign,1),ray.d*vec3f(1,ySign,1));
+        let start = vec2f(0.0,old.t);
+        var s = slab(start,r,vec3f(0,1,0),0.63,4.18);
+        s = cut(s,r,vec3f(-1,1.155,0),-5.77);
+        s = cut(s,r,vec3f(-1,0.705,0),-6.369);
+        s = cut(s,r,vec3f(1,0.066,0),11.751);
+        s = cut(s,r,vec3f(1,-0.65,0),10.837);
+        s = cut(s,r,vec3f(0,0.026,1),0.157);
+        s = cut(s,r,vec3f(0,0.015,-1),0.069);
+        let n = vec3f(0.0,0.026*ySign,1.0);
+        var h = fastHit(old,s,10,n);
+        var f = slab(start,r,vec3f(0,1,0),0.73,2.305);
+        f = cut(f,r,vec3f(-1,1.54,0),-2.878);
+        f = cut(f,r,vec3f(1,-0.526,0),5.68);
+        f = cut(f,r,vec3f(1,0,0),6.888);
+        f = slab(f,r,vec3f(0,0.105,1),0.233,0.324);
+        h = fastHit(h,f,11,vec3f(0.0,0.105*ySign,1.0));
+        return h;
+    }
+    // Round rails and stores with varying radius, ogive, collars and tiny fins.
+    fn storeRay(ray:Ray,old:Hit,side:f32,position:vec3f,rad:f32,kind:i32) -> Hit {
+        let o = ray.o-position*vec3f(1,side,1);
+        let axis = ray.d.yz;
+        let proj = 1.0/dot(axis,axis);
+        let tt = -dot(o.yz,axis)*proj;
+        let cent = o+tt*ray.d;
+        let l = dot(cent.yz,cent.yz);
+        var hit = old;
+        if(l<rad*rad && cent.x> -0.12 && cent.x<3.36){
+            let x = cent.x;
+            let taper = sat(x*2.7);
+            let radius = rad*sqrt(taper*(2.0-taper));
+            if(l<radius*radius){
+                let r = sqrt((radius*radius-l)*proj);
+                let first = max(tt-r, (3.28-o.x)/ray.d.x);
+                if(first<tt+r && first<hit.t){
+                    let n = select(unit(vec3f(-0.39*(1.0-taper),o.yz+first*axis)),vec3f(1,0,0),first>tt-r+0.001);
+                    hit = Hit(first,kind,n);
+                }
+            }
+        }
+        if(abs(cent.y)>0.34 || abs(cent.z)>0.55 || cent.x< -0.25 || cent.x>3.60){return hit;}
+        let ray2 = Ray(o,ray.d);
+        let init = vec2f(0.0,hit.t);
+        if(kind!=20){
+            var rack = slab(init,ray2,vec3f(0,1,0),-0.047,0.047);
+            rack = slab(rack,ray2,vec3f(0,0,1),0.0,0.017-position.z);
+            rack = slab(rack,ray2,vec3f(1,0,0.6),0.53,2.82);
+            hit = fastHit(hit,rack,23,vec3f(0,1,0));
+        }
+        for(var j=0;j<2;j++){
+            let sy = select(-0.7071,0.7071,j==0);
+            let n = vec3f(0,sy,0.7071);
+            let v = vec3f(0,-0.7071,sy);
+            let width = select(0.237,0.142,kind==20);
+            var fin = slab(init,ray2,n,-0.009,0.009);
+            fin = slab(fin,ray2,v,-width,width);
+            fin = cut(fin,ray2,vec3f(-1,0,0)+v*1.8,-2.42);
+            fin = cut(fin,ray2,vec3f(-1,0,0)-v*1.8,-2.42);
+            fin = cut(fin,ray2,vec3f(1,0,0),3.19);
+            hit = fastHit(hit,fin,24,n);
+        }
+        return hit;
+    }
+    fn trace(ray:Ray,epsilon:f32) -> Hit {
+        var h = fins(ray,Hit(50.0,0,vec3f(0)));
+        for(var k=0;k<2;k++){
+            let signY = select(1.0,-1.0,k==1);
+            h = foil(ray,signY,h);
+            h = storeRay(ray,h,signY,vec3f(8.76,4.183,0.026),0.078,20);
+            h = storeRay(ray,h,signY,vec3f(7.62,1.966,-0.355),0.095,21);
+            h = storeRay(ray,h,signY,vec3f(8.48,2.936,-0.291),0.083,22);
+        }
+        var iv = slab(vec2f(0,h.t),ray,vec3f(0,1,0),-1.055,1.055);
+        iv = slab(iv,ray,vec3f(0,0,1),-0.805,0.998);
+        iv = slab(iv,ray,vec3f(1,0,0),-0.83,14.03);
+        var t = iv.x;
+        for(var i=0; i<38; i++){
+            if(t>iv.y){break;}
+            let p = ray.o+ray.d*t;
+            let info = hull(p);
+            if(info.x<epsilon){
+                h = Hit(t,i32(info.y),surface(p));
+                break;
+            }
+            t+=info.x*0.903;
+        }
+        return h;
+    }
+
+
+
+
+    fn lineDist(p:vec2f,a:vec2f,b:vec2f) -> f32 {
+        let q = b-a;
+        return length(p-a-q*sat(dot(p-a,q)/dot(q,q)));
+    }
+    fn hair(d:f32,px:f32) -> f32 {
+        return 1.0-smoothstep(0.001,0.011+px*0.67,abs(d));
+    }
+    fn ink(d:f32,px:f32) -> f32 {
+        return 1.0-smoothstep(-0.55*px,0.55*px,d);
+    }
+    fn period(u:f32,a:f32) -> f32 {
+        return abs(fract(u/a+0.5)-0.5)*a;
+    }
+    fn flash(d:f32,power:f32,px:f32) -> vec3f {
+        let s = abs(d);
+        return power*(vec3f(1.0,0.88,0.73)*0.92*ink(s-0.016,px)
+                     +vec3f(1.0,0.30,0.35)*0.86*exp(-s*18.0)
+                     +vec3f(1.0,0.08,0.24)*0.36*exp(-s*5.0));
+    }
+    // The markings are in the local coordinates of each moving surface.
+    fn shine(p:vec2f,st:vec2f,amp:f32) -> vec3f {
+        let q = abs(p-st);
+        let d = length(q);
+        return amp*(vec3f(1.0,0.37,0.28)*exp(-5.5*d)
+             +vec3f(1.0,0.95,0.80)*(1.97*exp(-22.0*d)
+             +0.88*exp(-47.0*min(q.x,q.y)-4.0*max(q.x,q.y))));
+    }
+    fn reflection(n:vec3f,view:vec3f,right:vec3f,down:vec3f,t:f32) -> vec3f {
+        let r = reflect(-view,n);
+        let q = vec2f(dot(right,r),-dot(down,r));
+        let h = q.y+0.11*q.x+0.055*sin(0.54*t);
+        let haze = exp(-abs(h+0.13)*7.8);
+        let cloud = smoothstep(0.50,0.74,noise2(4.0*q+vec2f(t*0.22,0.0))+0.10*noise2(12.0*q));
+        let sky = mix(vec3f(0.31,0.66,0.99),vec3f(0.07,0.16,0.48),sat(h));
+        let ocean = mix(vec3f(0.056,0.021,0.13),vec3f(0.34,0.14,0.27),sat(h+1.0));
+        return mix(ocean,sky+cloud*vec3f(0.65,0.48,0.35),smoothstep(-0.10,-0.06,h))
+                     +vec3f(0.90,0.79,0.75)*haze;
+    }
+    fn shade(ray:Ray,h:Hit,down:vec3f,right:vec3f,t:f32,px:f32) -> vec3f {
+        let pos = ray.o+ray.d*h.t;
+        let v = -ray.d;
+        var n = select(h.n,-h.n,dot(h.n,v)<0.0);
+        let x = pos.x;
+        let y = abs(pos.y);
+        let z = pos.z;
+        let p = vec2f(x,y);
+        let yz = vec2f(y,z);
+        let sx = vec2f(x,z);
+        let side = sign(pos.y);
+        let spin = atan2(z,y+0.00001);
+        let under = z<0.0;
+        let id = h.id;
+        let power = sunbird.param.flame;
+        let pulse = 0.83+0.17*sin(t*3.65-1.3*x);
+        let ruby = vec3f(0.92,0.029,0.143);
+        let wine = vec3f(0.43,0.008,0.076);
+        let coral = vec3f(1.0,0.154,0.288);
+        let resin = vec3f(0.103,0.036,0.079);
+        var coat = ruby;
+        var shadow = 1.0;
+        var rough = 0.235;
+        var spec = 0.45;
+        var seam = 1.0;
+        var energy = vec3f(0);
+        var silver = 0.0;
+        if(id==1){
+            // Circular service bands, countersunk fasteners and dorsal hatches.
+            coat = mix(ruby,coral,0.44*smoothstep(-0.42,0.51,z));
+            let noseLine = x-1.795-0.093*z;
+            let lip = x-3.95+0.24*(z+0.16)-0.21*abs(y-0.74);
+            let joint = min(abs(noseLine),min(abs(x-2.269),abs(x-3.717)));
+            seam = min(joint,min(abs(x-12.29),abs(x-13.01)));
+            if(noseLine<0.0){
+                coat = mix(vec3f(0.738,0.024,0.097),ruby,0.46+0.2*n.z);
+                rough = 0.33;
+                spec = 0.36;
+                seam = min(seam,abs(x-0.235));
+            }
+            if(joint<0.043){coat*=0.77;}
+            if(abs(noseLine+0.032)<0.008){silver=0.62;}
+            let flank = min(abs(z+0.31+0.022*x),abs(z-0.093-0.030*x));
+            if(x>1.86 && x<4.15){
+                seam=min(seam,flank);
+                let latch = softBox(sx-vec2f(2.655,-0.205),vec2f(0.206,0.071),0.035);
+                seam=min(seam,abs(latch));
+                if(y>0.43){
+                    coat *= 1.0-0.21*hair(period(x,0.081)+abs(flank-0.033),px);
+                }
+                energy+=0.70*shine(sx,vec2f(2.27,-0.12),pulse);
+            }
+            if(y>0.507 && lip<0.149){
+                coat = mix(wine,coral,smoothstep(0.0,0.14,lip));
+                silver = max(silver,0.8*hair(lip-0.066,px));
+            }
+            if(x>4.05){
+                let cowl = softBox(sx-vec2f(5.64,-0.154),vec2f(0.82,0.286),0.12);
+                if(y>0.76){
+                    seam=min(seam,abs(cowl));
+                    seam=min(seam,abs(z+0.225+0.015*x));
+                    let vent = softBox(sx-vec2f(6.69,-0.043),vec2f(0.174,0.092),0.021);
+                    if(vent<0.0){coat=mix(resin,wine,smoothstep(0.008,0.024,period(x-z*0.35,0.059)));}
+                    shadow *= 0.77+0.23*smoothstep(0.0,0.22,abs(z-0.19));
+                }
+                let ventral = softBox(p-vec2f(7.784,0.39),vec2f(1.136,0.261),0.062);
+                if(z< -0.35){
+                    seam=min(seam,abs(ventral));
+                    seam=min(seam,abs(y-0.059));
+                    coat*=0.88+0.12*ink(ventral,px);
+                }
+                if(z>0.24){
+                    let service = softBox(p-vec2f(6.97,0.0),vec2f(1.156,0.172),0.141);
+                    seam=min(seam,abs(service));
+                    seam=min(seam,abs(y-0.292-0.044*sin(x*1.7)));
+                    let slot = softBox(p-vec2f(8.652,0.24),vec2f(0.193,0.080),0.031);
+                    if(slot<0.0){coat=mix(wine,resin,hair(period(x,0.052),px));}
+                }
+                seam=min(seam,min(abs(x-5.38),abs(x-9.18)));
+                seam=min(seam,min(abs(x-7.025),abs(x-11.73)));
+                coat *= 1.0-0.27*hair(period(spin,0.117)+abs(seam-0.04),px);
+                shadow *= 1.0-0.64*smoothstep(9.3,10.45,x)*exp(-max(y-0.121,0.0)*7.0)*smoothstep(0.05,0.53,z);
+                if(x>10.29 && y>0.36){
+                    let brake=softBox(sx-vec2f(11.74,-0.2),vec2f(0.639,0.166),0.035);
+                    seam=min(seam,abs(brake));
+                    if(brake<0.0){coat*=0.78;}
+                }
+                if(x>12.28){coat=mix(wine,ruby,0.65+0.17*sin(spin*27.0));}
+                if(x>10.25 && abs(spin)<0.25){
+                    let grille = softBox(vec2f(x-11.08,spin-0.055),vec2f(0.24,0.069),0.033);
+                    if(grille<0.0){coat=mix(resin,wine,hair(period(x+spin*0.21,0.06),px));}
+                }
+                if(x>12.96){silver=0.77;}
+                // A thin network of illuminated lines follows the curved shell.
+                let q = vec2f(x,spin);
+                let a = min(lineDist(q,vec2f(4.16,0.12),vec2f(5.39,0.56)),
+                            lineDist(q,vec2f(5.39,0.56),vec2f(7.12,0.56)));
+                let b = min(lineDist(q,vec2f(7.12,0.56),vec2f(7.87,1.58)),
+                            lineDist(q,vec2f(7.12,0.56),vec2f(8.32,-0.38)));
+                let c = min(lineDist(q,vec2f(5.4,-1.58),vec2f(5.39,0.56)),
+                            lineDist(q,vec2f(8.18,-1.58),vec2f(8.32,-0.38)));
+                let d = min(lineDist(q,vec2f(5.4,-0.89),vec2f(8.22,-1.13)),
+                            lineDist(q,vec2f(8.32,-0.38),vec2f(12.5,-0.39)));
+                let e = min(lineDist(q,vec2f(8.27,1.58),vec2f(9.42,0.41)),
+                            lineDist(q,vec2f(9.42,0.41),vec2f(11.60,0.41)));
+                let beam = min(lineDist(q,vec2f(6.07,-1.58),vec2f(6.88,-0.53)),
+                               lineDist(q,vec2f(6.88,-0.53),vec2f(8.22,-1.13)));
+                energy += flash(min(min(a,b),min(c,min(d,e)))*0.81,pulse*0.91,px);
+                energy += flash(beam,0.55*pulse,px)+shine(q,vec2f(6.88,-0.53),pulse);
+                energy += shine(q,vec2f(5.39,0.56),pulse)+shine(q,vec2f(7.12,0.56),1.2*pulse)
+                    +shine(q,vec2f(5.4,-0.89),1.3*pulse)+shine(q,vec2f(8.22,-1.13),pulse)
+                    +shine(q,vec2f(9.42,0.41),0.95*pulse);
+            }
+        } else if(id==2){
+            coat=vec3f(0.039,0.005,0.032);
+            shadow=0.41;
+            spec=0.05;
+        } else if(id==3){
+            // Two tinted sections of glass separated by a swept arch.
+            let arch = abs(x+0.46*z-3.56);
+            let sill = z-0.258-0.04*(x-3.6);
+            let back = 5.02-x;
+            let edge=min(min(arch,sill),back);
+            if(edge>0.033){
+                let fres = pow(1.0-sat(dot(n,v)),2.4);
+                let env = reflection(n,v,right,down,t);
+                let r = reflect(-v,n);
+                let hd = -dot(down,r)+dot(right,r)*0.11;
+                let cloud = vec3f(0.54,0.76,1.0)*exp(-abs(hd-0.33)*6.0);
+                var interior = mix(vec3f(0.055,0.033,0.098),vec3f(0.076,0.186,0.32),sat(n.z*1.2));
+                let glassPos = pos-0.27*v;
+                let seat = softBox(glassPos.xz-vec2f(4.206,0.295),vec2f(0.105,0.30),0.065);
+                let helmet = length((glassPos.xz-vec2f(3.886,0.497))*vec2f(1.17,1.0))-0.157;
+                let suit = length((glassPos.xz-vec2f(3.99,0.239))*vec2f(0.96,0.82))-0.194;
+                interior = mix(interior,vec3f(0.025,0.027,0.070),0.72*ink(min(suit,min(seat,helmet)),px));
+                interior += vec3f(0.14,0.12,0.21)*hair(helmet,px)*smoothstep(0.47,0.66,glassPos.z);
+                let solar = pow(sat(dot(r,unit(-down-right*0.76+v*0.185))),78.0);
+                let glint = exp(-abs(hd-0.76)*26.0);
+                let frameTint = exp(-abs(arch-0.126)*12.0);
+                return (interior+env*(0.344+fres*0.586)+cloud*0.68+vec3f(0.54,0.235,0.147)*frameTint*0.47
+                       +vec3f(1.5,1.15,0.86)*solar+vec3f(0.50,0.80,1.0)*glint*0.53)
+                       *smoothstep(0.006,0.139,edge)+vec3f(0.07,0.015,0.036);
+            }
+            coat = mix(resin,coral,0.71*hair(arch-0.014,px));
+            silver = 0.35*hair(sill,px);
+        } else if(id==4){
+            let radius = length(yz);
+            let theta = atan2(pos.y,z);
+            let blades = theta*2.865;
+            let groove = fract(blades);
+            let open = 0.492-0.126*sat((x-13.37)*1.56);
+            if(radius<open-0.034 && x>13.315){
+                let glow = (1.1-0.87*sat(radius/0.45))*(0.95+0.05*sin(t*16.0));
+                let cells = 0.9+0.10*cos(radius*64.0)+0.06*cos(theta*22.0);
+                return vec3f(0.115,0.021,0.086)+power*vec3f(1.91,0.89,0.47)*glow*cells;
+            }
+            let metal = (0.34+0.40*groove)*(0.40+0.60*ink(0.12-groove,0.1));
+            let petals = mix(vec3f(0.129,0.104,0.176),vec3f(0.45,0.37,0.50),metal);
+            coat = petals;
+            seam = min(abs(x-13.35),abs(x-13.22));
+            if(x<13.35){coat*=1.43;}
+            if(x>13.94){coat*=0.51;}
+            n = unit(n+(groove-0.58)*0.32*vec3f(0,-n.z,n.y));
+            energy+=vec3f(0.58,0.081,0.043)*exp(-abs(x-14.01)*24.0);
+            rough = 0.32;
+            spec = 0.62;
+        } else if(id==5){
+            silver=0.82;
+            coat=resin;
+        }
+        if(id==10 || id==11){
+            let main = id==10;
+            let lead = select(x-1.54*y-2.878,min(x-1.155*y-5.77,x-0.705*y-6.369),main);
+            let aft = select(min(6.888-x,5.68+0.526*y-x),min(11.751-0.066*y-x,10.837+0.65*y-x),main);
+            let s = select(-1.0,1.0,dot(v,h.n)>0.0);
+            let chord = sat(lead/max(lead+aft,0.05));
+            let chordN = 0.14*(chord-0.468)-0.31*exp(-lead*9.0)+0.14*exp(-aft*11.0);
+            let wingSide = select(1.54,1.155,main);
+            n = unit(n+vec3f(chordN,-wingSide*side*chordN,0.0));
+            coat = mix(coral,ruby,0.12+0.82*chord);
+            let slat = select(0.086,0.385-0.045*y,main);
+            let flap = select(0.147,0.723-0.095*y,main);
+            seam = min(abs(lead-slat),abs(aft-flap));
+            if(aft<flap){
+                n=unit(n+vec3f(0.122,0,0));
+                coat = mix(wine,ruby,0.47+0.26*smoothstep(0.0,flap,aft));
+                if(main){seam=min(seam,abs(y-2.531));}
+            }
+            if(lead<slat){coat=mix(wine,coral,0.77);n=unit(n+vec3f(-0.1,0.09*side,0.0));}
+            if(lead<0.016 || aft<0.009){coat*=0.47;}
+            if(lead<0.036){silver=0.52;}
+            shadow *= 1.0-0.64*exp(-max(0.0,y-0.76)*3.175);
+            if(main){
+                let chordwise = min(min(abs(y-1.347),abs(y-2.025)),abs(y-3.002));
+                let spanwise = min(abs(x-8.923),abs(x-9.61));
+                let inner = min(abs(lead-slat-0.346),abs(aft-flap-0.16));
+                let panels = min(chordwise,min(spanwise,inner));
+                if(aft>flap && lead>slat){
+                    if(y<1.36){coat*=0.81;}
+                    if(y>3.03){coat=mix(ruby,coral,0.49);}
+                    coat *= 1.0-0.31*hair(panels,px);
+                    coat *= 0.955+0.045*cos(floor((x+y*0.22)*2.0)*2.3);
+                    let hatch=abs(softBox(p-vec2f(9.85,2.20),vec2f(0.31,0.155),0.049));
+                    seam=min(seam,hatch);
+                    if(y<1.34){seam=min(seam,abs(y-1.297));}
+                }
+                if(s<0.0){
+                    shadow*=1.0-0.55*exp(-13.0*min(abs(y-1.966),abs(y-2.936)));
+                }
+                let tip=4.18-y;
+                shadow*=1.0-0.42*exp(-12.0*abs(tip));
+                if(tip<0.29){coat=mix(wine,ruby,0.55);}
+                let stripe = x-0.78*y-7.541;
+                let d = min(lineDist(p,vec2f(7.10,0.85),vec2f(9.61,1.638)),
+                            lineDist(p,vec2f(9.61,1.638),vec2f(10.96,1.347)));
+                let d2 = min(lineDist(p,vec2f(8.23,0.89),vec2f(9.61,1.638)),
+                             lineDist(p,vec2f(9.61,1.638),vec2f(10.58,3.897)));
+                let d3 = lineDist(p,vec2f(9.61,1.638),vec2f(8.396,2.09));
+                energy+=flash(min(d,min(d2,d3)),0.94*pulse,px);
+                energy+=flash(lead-0.216,pulse*0.39,px);
+                energy+=shine(p,vec2f(9.61,1.638),0.96*pulse);
+                energy+=shine(p,vec2f(8.396,2.09),0.60*pulse);
+                energy+=shine(p,vec2f(10.58,3.897),0.38*pulse);
+                if(tip>0.31 && tip<0.355){silver=0.59;}
+                let emblem = length(p-vec2f(10.408,2.915));
+                if(emblem<0.234 && s>0.0){
+                    coat=mix(ruby,vec3f(1.0,0.806,0.806),ink(abs(emblem-0.195)-0.022,px));
+                    spec=0.27;
+                }
+                if(abs(stripe-0.237)<0.023 && y>2.67){coat=coral;}
+            }else{
+                if(y>2.156){coat=wine;}
+                energy+=flash(y-2.132,0.72*pulse,px)+flash(lead-0.161,0.49*pulse,px);
+            }
+            coat *= 1.0-0.23*hair(abs(seam-0.045)+period(y,0.097),px);
+            rough = 0.269;
+            spec = 0.42;
+        }
+        if(id==12 || id==13){
+            let leading = x-9.33-z*1.132;
+            let trailing = 13.146-0.076*z-x;
+            n = unit(n+vec3f(0.09-0.23*exp(-leading*5.0),0,0.04));
+            let rudder = 0.57-0.124*z;
+            coat = mix(ruby,coral,0.36*z);
+            seam = min(abs(trailing-rudder),abs(z-1.975));
+            if(trailing<rudder){coat*=0.66;n=unit(n+vec3f(0.14,0,0));}
+            shadow*=1.0-0.61*exp(-max(z-0.58,0.0)*4.0);
+            if(z>2.365){coat=wine;}
+            if(z>2.542){coat=coral;}
+            if(z>2.62 || leading<0.035){silver=0.75;}
+            let stripe = x-10.32-1.09*z;
+            if(stripe<0.0 && z<2.08){coat*=0.72;}
+            energy+=flash(stripe,0.84*pulse,px);
+            energy+=flash(z-2.367,0.60*pulse,px);
+            if(id==13){
+                silver=0.05;
+                energy=vec3f(0.0);
+                n = unit(vec3f(-0.155*(1.0-smoothstep(11.21,11.63,x)),n.y,(z-2.10)*6.8));
+                coat=mix(wine,coral,smoothstep(1.97,2.22,z));
+                if(x<11.44||x>12.96){coat=resin;}
+                seam=min(abs(x-11.97),abs(x-12.67));
+            }
+        }
+        if(id>=20){
+            let start = select(select(8.48,7.62,id==21),8.76,id==20);
+            let posX = x-start;
+            coat = mix(wine,coral,0.53);
+            if(id<23){
+                if(posX<0.252){coat=resin;}
+                if(posX>3.165){coat=wine;}
+                if(posX>0.263 && posX<0.339){silver=0.88;}
+                seam=min(abs(posX-0.802),abs(posX-2.38));
+                energy += flash(posX-0.861,pulse*0.51,px);
+                energy += flash(posX-2.781,pulse*0.36,px);
+                if(posX>2.796){coat=wine;}
+            }else{
+                coat=select(wine,ruby,id==24);
+                shadow=0.82;
+            }
+            spec=0.39;
+        }
+        // Satin scarlet lacquer with sky reflection and a sharp clearcoat.
+        let light = unit(-down-right*0.78+v*0.53);
+        let halfway = unit(light+v);
+        let ndl = dot(n,light);
+        let ndv = sat(dot(n,v));
+        let ndh = sat(dot(n,halfway));
+        let specular = pow(ndh,6.0/(rough*rough));
+        let reflected = reflection(n,v,right,down,t);
+        let fresnel = pow(1.0-ndv,3.46);
+        let sunSide = 0.42+0.32*sat(ndl*0.66+0.42)+0.31*smoothstep(-0.07,0.055,ndl)
+                        +0.14*smoothstep(0.51,0.59,ndl);
+        let value = mix(vec3f(0.69,0.67,0.94),vec3f(1.08,0.994,0.98),sat(ndl*0.61+0.62));
+        coat = mix(coat,vec3f(0.86,0.65,0.78),silver);
+        let metalLight = mix(vec3f(0.94,0.041,0.165),vec3f(0.10,0.029,0.076),sat(0.5-ndl));
+        var col=coat*value*sunSide;
+        col+=spec*(reflected*(0.18+1.22*fresnel)+vec3f(1.0,0.73,0.71)*(specular*1.82+0.26*pow(ndh,15.0)));
+        col+=metalLight*sat(dot(n,down))*0.15;
+        col = col*(1.0-0.57*hair(seam,px))+vec3f(0.136,0.063,0.075)*hair(seam-0.02,px);
+        col*=shadow;
+        col+=power*energy;
+        return col;
+    }
+
+
+
+    // A tracking shot with a slow bank through the underside view.
+    @fragment
+    fn main(@builtin(position) pos:vec4f) -> @location(0) vec4f {
+        let res = max(vec2f(1.0),sunbird.resolution);
+        let time = sunbird.time*sunbird.param.speed;
+        let uv = pos.xy/res;
+        let screen = (uv-0.5)*vec2f(res.x/res.y,1.0)*360.0;
+        let center = vec2f((sunbird.param.placement-0.5)*360.0*res.x/res.y,11.0)
+                   + vec2f(-11.0*sin(0.44*time),-11.0*sin(0.59*time));
+        let scale = min(23.8,14.2*res.x/res.y)*sunbird.param.wingspan*(1.0+0.032*sin(time*0.67));
+        let pixel = 360.0/(scale*res.y);
+        let pitch = 0.37+0.069*sin(0.58*time);
+        let cycle = time%21.0;
+        let swing = smoothstep(3.55,7.0,cycle)-smoothstep(12.42,17.8,cycle);
+        let bank = sunbird.param.angle*PI/180.0
+                 + (0.166*sin(time*0.765)+1.948*swing)*sunbird.param.aerobatics;
+        let yaw = 0.295+0.126*sin(time*0.396)+0.049*cos(bank);
+        let eye = vec3f(sin(yaw),cos(yaw)*sin(bank),cos(yaw)*cos(bank));
+        let right = vec3f(cos(yaw),-sin(yaw)*sin(bank),-sin(yaw)*cos(bank));
+        let down = vec3f(0.0,cos(bank),-sin(bank));
+        let axes = mat2x2f(cos(pitch),-sin(pitch),sin(pitch),cos(pitch));
+        let v = axes*(screen-center)/scale;
+        let jet = v-vec2f(7.155*cos(yaw),0.0);
+        let out = max(0.0,jet.x);
+        let plume = smoothstep(-0.08,0.11,jet.x)*exp(-out*0.54)
+                  *exp(-sq(jet.y/(0.285+out*0.131)));
+        let haze = plume*vec2f(3.0,3.0)*sin(jet*vec2f(5.0,19.0)-vec2f(17.0,12.0)*time);
+        var sky = summerSky(screen+vec2f(320,180)+haze,time);
+        sky = mix(sky,vec3f(0.28,0.38,0.60),0.39*plume);
+        sky += vec3f(1.0,0.429,0.29)*sunbird.param.flame*plume*0.784*exp(-out*1.93);
+        var color = sky;
+        if(abs(v.x)<8.6 && abs(v.y)<4.61 && (v.x> -3.35 || abs(v.y)<1.14)){
+            let base = vec3f(6.865,0.0,0.0)+right*v.x+down*v.y+eye*10.0;
+            let shift = (right*0.314+down*0.193)*pixel;
+            var sum = vec3f(0.0);
+            for(var j=0;j<2;j++){
+                let origin = base+select(-shift,shift,j==0);
+                let ray = Ray(origin,-eye);
+                let h = trace(ray,pixel*0.09);
+                var col = sky;
+                if(h.id!=0){col = shade(ray,h,down,right,time,pixel);}
+                sum+=min(col,vec3f(1.1));
+            }
+            color = 0.5*sum;
+        }
+        color += vec3f(1.0,0.274,0.158)*sunbird.param.flame*0.395*exp(-length(jet)*2.87);
+        color = clamp(color,vec3f(0),vec3f(1))*sunbird.param.brightness;
+        return vec4f(color+vec3f((hash21(pos.xy)-0.5)/255.0),1.0);
+    }
+}
